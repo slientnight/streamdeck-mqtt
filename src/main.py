@@ -21,7 +21,8 @@ import sys
 from dotenv import load_dotenv
 from PIL import Image, ImageOps
 from StreamDeck.DeviceManager import DeviceManager
-from StreamDeckMQTT import StreamDeckMQTT
+from StreamDeckMQTT import StreamDeckMQTT, STATUS_TOPIC
+import sdnotify
 
 import paho.mqtt.client as mqtt
 
@@ -95,13 +96,18 @@ if __name__ == "__main__":
 
                 mqttc = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
                 mqttc.username_pw_set(MQTT_USER, MQTT_PASS)
-                mqttc.connect(MQTT_HOST, MQTT_PORT, 60)
+                # Home Assistant sees the deck go offline if the connection dies
+                mqttc.will_set(STATUS_TOPIC, "offline", qos=1, retain=True)
+                # Keep retrying with a growing delay instead of giving up
+                mqttc.reconnect_delay_set(min_delay=1, max_delay=60)
 
                 print_deck_info(index, deck)
                 handler = StreamDeckMQTT(mqttc, deck)
                 deck_handlers.append(handler)
 
-                # Start MQTT loop in background
+                # Connect in the background so a broker that is down at boot
+                # does not stop the service. on_connect subscribes.
+                mqttc.connect_async(MQTT_HOST, MQTT_PORT, 60)
                 mqttc.loop_start()
             except Exception as e:
                 print(f"Error initializing deck {index}: {e}")
@@ -113,10 +119,20 @@ if __name__ == "__main__":
 
         print("\nStreamDeck MQTT bridge running. Press Ctrl+C to exit.\n")
 
-        # Keep main thread alive
+        sdnotify.ready()
+
+        # Keep main thread alive. If the deck drops off USB, exit with an
+        # error so systemd restarts the service, and stop pinging the
+        # watchdog so a hung process is restarted too.
         try:
             while True:
-                time.sleep(1)
+                time.sleep(2)
+                if not all(handler.deck_alive() for handler in deck_handlers):
+                    print("Stream Deck disconnected, exiting so the service restarts")
+                    for handler in deck_handlers:
+                        handler.stop()
+                    sys.exit(2)
+                sdnotify.watchdog()
         except KeyboardInterrupt:
             print("\nShutting down...")
             for handler in deck_handlers:
