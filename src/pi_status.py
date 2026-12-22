@@ -65,6 +65,35 @@ def load_1min(path=LOADAVG_PATH):
         return None
 
 
+REBOOT_COMMAND = ["sudo", "-n", "/usr/bin/systemctl", "reboot"]
+
+
+def reboot(run=subprocess.run):
+    """Reboot the Pi. Needs a passwordless sudoers rule for exactly
+    `/usr/bin/systemctl reboot` (see README). Returns (ok, message)."""
+    try:
+        result = run(REBOOT_COMMAND, capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError) as e:
+        return False, str(e)
+    if result.returncode != 0:
+        return False, (result.stderr or result.stdout or "reboot failed").strip()
+    return True, ""
+
+
+def snapshot():
+    """Current health values for publishing to Home Assistant."""
+    flags = throttled_flags()
+    power, _ = power_summary(flags)
+    return {
+        "cpu_temp": cpu_temp_c(),
+        "wifi_dbm": wifi_dbm(),
+        "uptime_s": None if uptime_seconds() is None else int(uptime_seconds()),
+        "load_1m": load_1min(),
+        "power": power,
+        "throttled": None if flags is None else hex(flags),
+    }
+
+
 def throttled_flags(run=subprocess.run):
     """Value of `vcgencmd get_throttled` as an int, or None if unavailable."""
     try:

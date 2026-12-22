@@ -50,6 +50,37 @@ class PiStatusTests(unittest.TestCase):
             raise FileNotFoundError()
         self.assertIsNone(ps.throttled_flags(boom))
 
+    def test_reboot_command(self):
+        seen = []
+
+        class R:
+            returncode = 0
+            stdout = stderr = ""
+
+        def run(cmd, **kw):
+            seen.append(cmd)
+            return R()
+        self.assertEqual(ps.reboot(run), (True, ""))
+        self.assertEqual(seen, [["sudo", "-n", "/usr/bin/systemctl", "reboot"]])
+
+    def test_reboot_failure(self):
+        class R:
+            returncode = 1
+            stdout = ""
+            stderr = "sudo: a password is required\n"
+        ok, msg = ps.reboot(lambda *a, **k: R())
+        self.assertFalse(ok)
+        self.assertIn("password", msg)
+
+        def boom(*a, **k):
+            raise FileNotFoundError("sudo")
+        self.assertFalse(ps.reboot(boom)[0])
+
+    def test_snapshot_keys(self):
+        data = ps.snapshot()
+        for key in ("cpu_temp", "wifi_dbm", "uptime_s", "load_1m", "power", "throttled"):
+            self.assertIn(key, data)
+
     def test_quality(self):
         self.assertEqual(ps.wifi_quality(-60), "ok")
         self.assertEqual(ps.wifi_quality(-70), "warn")

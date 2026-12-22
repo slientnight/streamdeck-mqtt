@@ -221,6 +221,12 @@ sudo systemctl enable --now streamdeck-mqtt
 
 The last key of the main page opens a **Pi** folder when that slot is empty in `data.json` (your saved keys are never changed). Set `STREAMDECK_PI_FOLDER=0` to turn it off, or `STREAMDECK_PI_FOLDER_KEY=<index>` to use another key.
 
+If every key is in use, put the folder on any key instead, either in `data.json` or over MQTT:
+
+```sh
+mosquitto_pub -t streamdeck/config/5 -m '{"type": "folder", "page": "pi", "icon": "mdi:raspberry-pi", "color": "green"}'
+```
+
 | Folder key | Shows |
 | --- | --- |
 | 0 | Back to the main page |
@@ -233,11 +239,36 @@ The last key of the main page opens a **Pi** folder when that slot is empty in `
 
 Values are read on the Pi itself, so the folder works without extra software. Navigation presses are not published, so existing automations are unaffected.
 
-### Reboot button and Home Assistant sensors
+### Reboot key
 
-The reboot key publishes `restart` to `homeassistant/update/<hostname>/command`, which is the command topic of [rpi-mqtt-monitor](https://github.com/hjelev/rpi-mqtt-monitor). Install that service on the Pi (it creates the CPU, memory, Wi-Fi and uptime sensors and a Restart button in Home Assistant by MQTT discovery). If the Pi hostname is not the monitor's hostname, set `PI_MONITOR_HOST` in `.env`.
+The reboot key reboots the Pi directly with `sudo -n /usr/bin/systemctl reboot`. No other software is needed, but the service user needs permission for that one command. Create the rule with `visudo` so a typo cannot lock you out of `sudo`:
 
-The bridge also publishes `streamdeck/status` (`online` or `offline`, with a last will) and a Home Assistant discovery config, which adds a **Stream Deck Pi** connectivity sensor.
+```sh
+sudo visudo -f /etc/sudoers.d/streamdeck-reboot
+```
+
+Add this single line, replacing `slientnight` with the user in your systemd unit:
+
+```
+slientnight ALL=(root) NOPASSWD: /usr/bin/systemctl reboot
+```
+
+The rule allows only that exact command. Without it the key shows **NO SUDO** and nothing happens.
+
+### Home Assistant sensors
+
+The bridge publishes these by MQTT discovery under a **Stream Deck (hostname)** device. They are marked unavailable when the Pi goes offline.
+
+| Entity | Source |
+| --- | --- |
+| Stream Deck Pi (connectivity) | `streamdeck/status`, `online` or `offline`, with a last will |
+| Wi-Fi signal (dBm) | `/proc/net/wireless` |
+| CPU temperature | `/sys/class/thermal` |
+| Uptime | `/proc/uptime` |
+| Load (1 min) | `/proc/loadavg` |
+| Power | `vcgencmd get_throttled` (OK, UNDERVOLT, THROTTLED, ...) |
+
+Values go to `streamdeck/<hostname>/telemetry` as JSON every 60 seconds. `PI_MONITOR_HOST` in `.env` overrides the hostname used in topics and entity IDs.
 
 ### What changed for reliability
 

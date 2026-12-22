@@ -26,6 +26,17 @@ ICON_DOWNLOAD_TIMEOUT = 5
 CONFIG_FILE = "data.json"
 STATUS_TOPIC = "streamdeck/status"
 STATUS_REFRESH_SECONDS = 5
+TELEMETRY_SECONDS = 60
+
+# Pi health sensors published to Home Assistant by MQTT discovery:
+# (key in pi_status.snapshot(), name, unit, device_class, icon)
+TELEMETRY_SENSORS = (
+    ("wifi_dbm", "Wi-Fi signal", "dBm", "signal_strength", None),
+    ("cpu_temp", "CPU temperature", "°C", "temperature", None),
+    ("uptime_s", "Uptime", "s", "duration", None),
+    ("load_1m", "Load (1 min)", None, None, "mdi:speedometer"),
+    ("power", "Power", None, None, "mdi:flash"),
+)
 
 SEVERITY_COLORS = {
     "ok": (60, 210, 110),
@@ -220,8 +231,17 @@ class StreamDeckMQTT:
             self.mqtt_client.subscribe("streamdeck/config/{}".format(idx))
             self.mqtt_client.subscribe("streamdeck/{}/config/{}".format(serialNumber, idx))
 
+    def _device(self):
+        return {
+            "identifiers": ["streamdeck_{}".format(self.host)],
+            "name": "Stream Deck ({})".format(self.host),
+        }
+
+    def telemetry_topic(self):
+        return "streamdeck/{}/telemetry".format(self.host)
+
     def publish_discovery(self):
-        """Home Assistant MQTT discovery for a 'Pi connected' sensor."""
+        """Home Assistant MQTT discovery: a 'Pi connected' sensor plus Pi health sensors."""
         payload = {
             "name": "Stream Deck Pi",
             "unique_id": "streamdeck_{}_link".format(self.host),
@@ -229,14 +249,45 @@ class StreamDeckMQTT:
             "payload_on": "online",
             "payload_off": "offline",
             "device_class": "connectivity",
-            "device": {
-                "identifiers": ["streamdeck_{}".format(self.host)],
-                "name": "Stream Deck ({})".format(self.host),
-            },
+            "device": self._device(),
         }
         self.mqtt_client.publish(
             "homeassistant/binary_sensor/streamdeck_{}/config".format(self.host),
             json.dumps(payload), qos=1, retain=True)
+
+        for key, name, unit, device_class, icon in TELEMETRY_SENSORS:
+            sensor = {
+                "name": name,
+                "unique_id": "streamdeck_{}_{}".format(self.host, key),
+                "state_topic": self.telemetry_topic(),
+                "value_template": "{{ value_json.%s }}" % key,
+                "availability_topic": STATUS_TOPIC,
+                "payload_available": "online",
+                "payload_not_available": "offline",
+                "device": self._device(),
+            }
+            if unit:
+                sensor["unit_of_measurement"] = unit
+                sensor["state_class"] = "measurement"
+            if device_class:
+                sensor["device_class"] = device_class
+            if icon:
+                sensor["icon"] = icon
+            if key in ("wifi_dbm", "cpu_temp", "uptime_s", "load_1m"):
+                sensor["entity_category"] = "diagnostic"
+            self.mqtt_client.publish(
+                "homeassistant/sensor/streamdeck_{}_{}/config".format(self.host, key),
+                json.dumps(sensor), qos=1, retain=True)
+
+    def publish_telemetry(self):
+        """Send the current Pi health values. Safe to call from any thread."""
+        if not self.mqtt_connected:
+            return
+        try:
+            self.mqtt_client.publish(self.telemetry_topic(),
+                                     json.dumps(pi_status.snapshot()), qos=0, retain=True)
+        except Exception as e:
+            print(f"Warning: telemetry publish failed: {e}")
 
     def on_connect(self, client, userdata, flags, reason_code, properties=None):
         # Runs on the first connect and after every reconnect. Subscriptions
@@ -252,6 +303,7 @@ class StreamDeckMQTT:
             self.publish_discovery()
         except Exception as e:
             print(f"Error after MQTT connect: {e}")
+        self.publish_telemetry()
         self._refresh_status()
 
     def on_disconnect(self, client, userdata, disconnect_flags, reason_code, properties=None):
@@ -458,9 +510,13 @@ class StreamDeckMQTT:
             print(f"Warning: status refresh failed: {e}")
 
     def _status_loop(self):
+        last_telemetry = time.monotonic()
         while self.running:
             time.sleep(STATUS_REFRESH_SECONDS)
             self._refresh_status()
+            if time.monotonic() - last_telemetry >= TELEMETRY_SECONDS:
+                last_telemetry = time.monotonic()
+                self.publish_telemetry()
 
     def update_key(self, key):
         key_config = self._key_config(key)
@@ -552,7 +608,24 @@ class StreamDeckMQTT:
             return
         self._send_command(key, key_config)
 
+    def _reboot(self, key):
+        print("Reboot requested from the Stream Deck")
+        self._flash(key, "REBOOT", (255, 70, 70))
+        try:
+            self.mqtt_client.publish(STATUS_TOPIC, "offline", qos=1, retain=True)
+        except Exception:
+            pass
+        ok, message = pi_status.reboot()
+        if not ok:
+            print(f"Reboot failed: {message}")
+            self._flash(key, "NO SUDO", (255, 70, 70), restore_after=3.0)
+            if self.mqtt_connected:
+                self.mqtt_client.publish(STATUS_TOPIC, "online", qos=1, retain=True)
+
     def _send_command(self, key, key_config):
+        if key_config.get("action") == "reboot":
+            self._reboot(key)
+            return
         topic = key_config.get("topic")
         if not topic:
             print(f"Key {key} has no topic")

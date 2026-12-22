@@ -31,8 +31,8 @@ class PagesTests(unittest.TestCase):
         self.assertEqual(len(page), 15)
         self.assertEqual(page[0]["type"], "back")
         self.assertEqual(page[14]["type"], "command")
-        self.assertEqual(page[14]["topic"], "homeassistant/update/streamdeck/command")
-        self.assertEqual(page[14]["payload"], "restart")
+        self.assertEqual(page[14]["action"], "reboot")
+        self.assertNotIn("topic", page[14])  # reboot is local, not over MQTT
         self.assertGreater(page[14]["hold"], 0)
 
     def test_small_deck_gets_empty_page(self):

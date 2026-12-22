@@ -19,12 +19,11 @@ def default_pi_page(key_count, host):
     page[5] = {"type": "status", "stat": "power", "label": "POWER"}
     page[key_count - 1] = {
         "type": "command",
+        "action": "reboot",
         "icon": "mdi:restart",
         "color": "red",
         "hold": 2.0,
         "label": "REBOOT",
-        "topic": "homeassistant/update/%s/command" % host,
-        "payload": "restart",
     }
     return page
 

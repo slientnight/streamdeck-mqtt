@@ -176,16 +176,55 @@ class HandlerTests(unittest.TestCase):
         self.h.on_connect(self.mqtt, None, None, 0)
         self.assertEqual(self.h._status_cache[1][0], "ONLINE")
 
+    def _stub_reboot(self, ok):
+        calls = []
+        original = sdm.pi_status.reboot
+
+        def fake():
+            calls.append(True)
+            return (ok, "" if ok else "sudo: a password is required")
+        sdm.pi_status.reboot = fake
+        self.addCleanup(setattr, sdm.pi_status, "reboot", original)
+        return calls
+
     def test_reboot_requires_hold(self):
-        self.press(14)
-        self.mqtt.published.clear()
-        self.press(14)  # quick tap
-        self.assertEqual(self.mqtt.published, [])
+        calls = self._stub_reboot(True)
+        self.press(14)  # open the Pi folder
+        self.press(14)  # quick tap on the reboot key
+        self.assertEqual(calls, [])
         self.deck.callback(self.deck, 14, True)
         self.h.hold._mark_ready(14)  # hold time reached
         self.deck.callback(self.deck, 14, False)
-        self.assertIn(("homeassistant/update/streamdeck/command", "restart"),
-                      self.mqtt.published)
+        self.assertEqual(calls, [True])
+        self.assertIn(("streamdeck/status", "offline"), self.mqtt.published)
+
+    def test_reboot_without_sudo_reports_back_online(self):
+        calls = self._stub_reboot(False)
+        self.h.on_connect(self.mqtt, None, None, 0)
+        self.press(14)
+        self.deck.callback(self.deck, 14, True)
+        self.h.hold._mark_ready(14)
+        self.mqtt.published.clear()
+        self.deck.callback(self.deck, 14, False)
+        self.assertEqual(calls, [True])
+        self.assertEqual(self.mqtt.published[-1], ("streamdeck/status", "online"))
+
+    def test_telemetry_discovery_and_values(self):
+        self.h.on_connect(self.mqtt, None, None, 0)
+        topics = [t for t, _ in self.mqtt.published]
+        self.assertIn("homeassistant/sensor/streamdeck_streamdeck_wifi_dbm/config", topics)
+        self.assertIn("homeassistant/sensor/streamdeck_streamdeck_cpu_temp/config", topics)
+        values = [p for t, p in self.mqtt.published if t == "streamdeck/streamdeck/telemetry"]
+        self.assertEqual(len(values), 1)
+        data = json.loads(values[0])
+        for key in ("wifi_dbm", "cpu_temp", "uptime_s", "load_1m", "power"):
+            self.assertIn(key, data)
+
+    def test_no_telemetry_while_disconnected(self):
+        self.h.on_disconnect(self.mqtt, None, None, 0)
+        self.mqtt.published.clear()
+        self.h.publish_telemetry()
+        self.assertEqual(self.mqtt.published, [])
 
     def test_folder_disabled(self):
         self.h.pi_folder_enabled = False
