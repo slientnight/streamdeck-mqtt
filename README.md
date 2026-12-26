@@ -1,6 +1,6 @@
 # Streamdeck MQTT
 
-> **Fork note:** This is a fork of [LukasOchmann/streamdeck-mqtt](https://github.com/LukasOchmann/streamdeck-mqtt) with native (Docker-free) installation support for Raspberry Pi Zero W (ARMv6) and a pre-configured Home Assistant office control layout. See [NATIVE_INSTALL.md](NATIVE_INSTALL.md) for the non-Docker setup guide.
+> **Fork note:** This is a fork of [LukasOchmann/streamdeck-mqtt](https://github.com/LukasOchmann/streamdeck-mqtt) with native (Docker-free) installation support for Raspberry Pi Zero W (ARMv6) and a pre-configured Home Assistant office control layout. See [Installation (Native, Pi Zero W)](#installation-native-pi-zero-w) for the non-Docker setup guide.
 
 A Stream Deck to Home Assistant bridge via MQTT. It is using this [library](https://github.com/abcminiuser/python-elgato-streamdeck#python-elgato-stream-deck-library).
 
@@ -12,8 +12,8 @@ A Stream Deck to Home Assistant bridge via MQTT. It is using this [library](http
 | `main.py` | Queries deck before `deck.open()` | Calls `deck.open()` immediately after enumeration |
 | `StreamDeckMQTT.py` | Calls `self.deck.open()` again inside `init()` | Removed duplicate open (deck is already open) |
 | HIDAPI backend | Assumes libusb | Supports hidraw backend (required on Pi Zero W) |
-| Key layout | Empty by default | Pre-configured 12-key office control layout |
-| HA automations | None included | 12 MQTT-triggered automations for office devices |
+| Key layout | Empty by default | Pre-configured 15-key office control layout (lights, fan, outlet, Nanoleaf, Pi status folder) |
+| HA automations | None included | 13 MQTT-triggered automations for office devices, plus one that updates key 0's icon |
 | 3D-printed stand | None | One-piece PLA stand for the Stream Deck and the Pi in an Argon POD case. See [3D-printed stand](#3d-printed-stand) |
 
 ## 3D-printed stand
@@ -26,56 +26,75 @@ Download [`case/deck_pod_stand.stl`](case/deck_pod_stand.stl) and load it as it 
 
 ## My Key Layout (Elgato Stream Deck Original, 15 keys)
 
-![Stream Deck Layout](docs/streamdeck.JPEG)
+![Stream Deck layout](docs/streamdeck-layout.jpg)
+
+14 of the 15 keys are in use, and key 2 is free. The office light and Key Light brightness keys are single cycle keys (each press steps to the next level), which freed keys 2 and 5. Key 5 now opens the Pi status folder.
 
 ```
-┌─────────────┬─────────────┬─────────────┬─────────────┬─────────────┐
-│ 0: Office   │ 1: Office   │ 2: Office   │ 3: Key Light│ 4: Key Light│
-│ Light ⚡    │ Bright +    │ Bright -    │ Toggle 💡   │ Bright +    │
-├─────────────┼─────────────┼─────────────┼─────────────┼─────────────┤
-│ 5: Key Light│ 6: Key Light│ 7: Fan      │ 8: Fan      │ 9: Fan      │
-│ Bright -    │ Temp 🌡️     │ HIGH        │ MEDIUM      │ LOW         │
-├─────────────┼─────────────┼─────────────┼─────────────┼─────────────┤
-│10: Fan      │11: Outlet   │12:          │13:          │14:          │
-│ OFF         │ Toggle      │ (empty)     │ (empty)     │ (empty)     │
-└─────────────┴─────────────┴─────────────┴─────────────┴─────────────┘
++--------------+--------------+--------------+--------------+--------------+
+| 0: Office    | 1: Office    | 2: (blank)   | 3: Key Light | 4: Key Light |
+| Light toggle | Bright cycle |              | toggle       | Bright cycle |
++--------------+--------------+--------------+--------------+--------------+
+| 5: Pi folder | 6: Key Light | 7: Fan       | 8: Fan       | 9: Fan       |
+| (status)     | color temp   | HIGH         | MEDIUM       | LOW          |
++--------------+--------------+--------------+--------------+--------------+
+| 10: Fan      | 11: Outlet   | 12: Nanoleaf | 13: Nanoleaf | 14: Nanoleaf |
+| OFF          | toggle       | toggle       | Bright cycle | pattern cycle|
++--------------+--------------+--------------+--------------+--------------+
 ```
 
 ### Key Actions
 
 | Key | Icon | Action |
 |-----|------|--------|
-| 0 | `mdi:ceiling-light` (yellow) | Toggle office ceiling light (Inovelli dimmer) |
-| 1 | `mdi:brightness-5` (white) | Office light brightness +25% |
-| 2 | `mdi:brightness-3` (gray) | Office light brightness -25% |
-| 3 | `mdi:lightbulb-spot` (orange) | Toggle Elgato Key Light |
-| 4 | `mdi:arrow-up-bold` (orange) | Key Light brightness +25% |
-| 5 | `mdi:arrow-down-bold` (orange) | Key Light brightness -25% |
+| 0 | `mdi:lightbulb`, yellow when on, gray when off | Toggle the office ceiling light (Inovelli dimmer). An automation updates the icon color when the light changes |
+| 1 | `mdi:brightness-6` (white) | Office light brightness cycle: 25% → 50% → 75% → 100% → 25%. Turns on at 25% if off |
+| 2 | (blank) | Free |
+| 3 | `mdi:lightbulb-spot` (orange) | Toggle the Elgato Key Light |
+| 4 | `mdi:brightness-6` (orange) | Key Light brightness cycle: 25% → 50% → 75% → 100% → 25%. Turns on at 25% if off |
+| 5 | `mdi:raspberry-pi` (green) | Opens the Pi status folder (see [Pi status folder and reliability](#pi-status-folder-and-reliability)) |
 | 6 | `mdi:thermometer` (purple) | Cycle Key Light color temp (3000K → 4500K → 6500K) |
-| 7 | `mdi:fan-speed-3` (cyan) | Office fan HIGH (99%) |
-| 8 | `mdi:fan-speed-2` (teal) | Office fan MEDIUM (66%) |
-| 9 | `mdi:fan-speed-1` (lightblue) | Office fan LOW (33%) |
+| 7 | `mdi:fan-speed-3` | Office fan HIGH (99%) |
+| 8 | `mdi:fan-speed-2` | Office fan MEDIUM (66%) |
+| 9 | `mdi:fan-speed-1` | Office fan LOW (33%) |
 | 10 | `mdi:fan-off` (red) | Office fan OFF |
-| 11 | `mdi:power-plug` (green) | Toggle office outlet |
+| 11 | `mdi:power-plug` (green) | Toggle the office outlet |
+| 12 | Nanoleaf icon (green) | Toggle the office Nanoleaf panels |
+| 13 | Brightness icon (yellow) | Nanoleaf brightness cycle: 25% → 50% → 75% → 100% → 25% |
+| 14 | Palette icon (purple) | Nanoleaf pattern cycle: solid → linear → radial → rainbow |
+
+Keys 1, 2, 4 and 5 are set over MQTT with retained `streamdeck/config/<key>` messages, for example:
+
+```sh
+mosquitto_pub -r -t streamdeck/config/1 -m '{"type": "icon", "icon": "mdi:brightness-6", "color": "white"}'
+mosquitto_pub -r -t streamdeck/config/2 -m '{}'
+mosquitto_pub -r -t streamdeck/config/5 -m '{"type": "folder", "page": "pi", "icon": "mdi:raspberry-pi", "color": "green"}'
+```
 
 ### Home Assistant Automations
 
-The following automations are created in HA to listen for MQTT messages from the Stream Deck and control the corresponding entities:
+These automations listen for the Stream Deck's MQTT messages and control the matching entities:
 
 | Automation | MQTT Topic | HA Entity |
 |------------|-----------|-----------|
 | StreamDeck - Office Light Toggle | `streamdeck/0` | `light.office_office_celling_light` |
-| StreamDeck - Office Light Brightness Up | `streamdeck/1` | `light.office_office_celling_light` |
-| StreamDeck - Office Light Brightness Down | `streamdeck/2` | `light.office_office_celling_light` |
+| Stream Deck - Update Key 0 on Light Change | publishes `streamdeck/config/0` | Sets key 0's icon color from `light.office_office_celling_light` |
+| StreamDeck - Office Light Brightness Cycle | `streamdeck/1` | `light.office_office_celling_light` |
 | StreamDeck - Key Light Toggle | `streamdeck/3` | `light.elgato_bw36j1a00874` |
-| StreamDeck - Key Light Brightness Up | `streamdeck/4` | `light.elgato_bw36j1a00874` |
-| StreamDeck - Key Light Brightness Down | `streamdeck/5` | `light.elgato_bw36j1a00874` |
+| StreamDeck - Key Light Brightness Cycle | `streamdeck/4` | `light.elgato_bw36j1a00874` |
 | StreamDeck - Key Light Color Temp Cycle | `streamdeck/6` | `light.elgato_bw36j1a00874` + `input_select.key_light_color_temp` |
 | StreamDeck - Office Fan High | `streamdeck/7` | `fan.office_office_fan` |
 | StreamDeck - Office Fan Medium | `streamdeck/8` | `fan.office_office_fan` |
 | StreamDeck - Office Fan Low | `streamdeck/9` | `fan.office_office_fan` |
 | StreamDeck - Office Fan Off | `streamdeck/10` | `fan.office_office_fan` |
 | StreamDeck - Office Outlet Toggle | `streamdeck/11` | `switch.office_office_outlet` |
+| StreamDeck - Nanoleaf Toggle | `streamdeck/12` | `light.office_nanoleaf_panels` |
+| StreamDeck - Nanoleaf Brightness Cycle | `streamdeck/13` | `number.office_nanoleaf_brightness` |
+| StreamDeck - Nanoleaf Pattern Cycle | `streamdeck/14` | `select.office_nanoleaf_pattern` |
+
+Key 5 (Pi folder) has no automation: folder navigation happens on the Pi and is not published.
+
+The older "Brightness Down" automations for `streamdeck/2` and `streamdeck/5` are kept but disabled, since those keys are no longer brightness keys.
 
 ### HA Helpers Required
 
@@ -83,11 +102,15 @@ The following automations are created in HA to listen for MQTT messages from the
 |--------|------|---------|
 | `input_select.key_light_color_temp` | Input Select (3000, 4500, 6500) | Tracks color temp cycle state for Key Light |
 
+The Nanoleaf keys use the entities of the Nanoleaf integration in HA (`light.office_nanoleaf_panels`, `number.office_nanoleaf_brightness`, `select.office_nanoleaf_pattern`).
+
 ### Notes
 
 - The Inovelli dimmer must be in **Dimmer mode** (not On/Off mode) for brightness controls to work. Check `select.office_office_celling_light_dimmer_mode` in HA.
+- The brightness cycles pick the next step from the light's current brightness, so they also work after the brightness was changed somewhere else.
 - The color temp cycle button rotates through warm (3000K) → neutral (4500K) → cool (6500K) on each press.
 - The office fan uses percentage-based speed: 33% (low), 66% (medium), 99% (high).
+- Home Assistant also gets the Pi's own health (connection, Wi-Fi, CPU temperature, uptime, power) as sensors. See [Home Assistant sensors](#home-assistant-sensors).
 
 
 ## Hardware
