@@ -123,9 +123,15 @@ def build():
     # Lip gap allows for the feet missing their pockets (deck sits FEET_SINK higher).
     lip_gap = CLEAR + FEET_SINK
     lip = dbox(-STOP_T - CLEAR, DECK_W + CLEAR + STOP_T, s_foot, LIP_H, lip_gap, lip_gap + LIP_T)
-    # v5: no side stops. The deck's feet sit in their pockets, which already
-    # keep it from sliding sideways, and the stops only made a notch at the top.
-    front = deck_frame(ledge + lip, oy, oz)
+    # v6: side cradle walls are back. Where they meet the lip, they are filled
+    # up to the top of the lip, closing the little slit (the lip's gap over the
+    # face) that used to show on the outside of each side.
+    lip_top = lip_gap + LIP_T
+    stops = (dbox(-STOP_T - CLEAR, -CLEAR, s_foot, STOP_L, back_w(STOP_L) - 1, 0) +
+             dbox(DECK_W + CLEAR, DECK_W + CLEAR + STOP_T, s_foot, STOP_L, back_w(STOP_L) - 1, 0) +
+             dbox(-STOP_T - CLEAR, -CLEAR, s_foot, LIP_H, -0.01, lip_top) +
+             dbox(DECK_W + CLEAR, DECK_W + CLEAR + STOP_T, s_foot, LIP_H, -0.01, lip_top))
+    front = deck_frame(ledge + lip + stops, oy, oz)
     v = np.asarray(deck_frame(ledge, oy, oz).to_mesh().vert_properties)[:, :3]
     under = Manifold.hull_points([tuple(p) for p in v] + [(p[0], p[1], 0.0) for p in v])
     body = body + front + under
@@ -176,8 +182,11 @@ def build():
     rib_xs = sorted([(x0 + c) if c is not None else width / 2 for c in RIB_X])
     for xa in [(a + b) / 2 for a, b in zip(rib_xs, rib_xs[1:])]:
         blk = box(TIE_W, TIE_D, TIE_H).translate([xa - TIE_W / 2, depth - TIE_D, box_h - 0.01])
-        tun = box(TIE_W + 2, TIE_SLOT_Y, TIE_SLOT_Z).translate(
-            [xa - TIE_W / 2 - 1, depth - TIE_D + (TIE_D - TIE_SLOT_Y) / 2, box_h + 1.5])
+        # v6: tunnel turned 90 degrees, now running front to back through the
+        # block (side to side in v5). Printed on the rear face it is a plain
+        # vertical hole, so it needs no bridge.
+        tun = box(TIE_SLOT_Y, TIE_D + 2, TIE_SLOT_Z).translate(
+            [xa - TIE_SLOT_Y / 2, depth - TIE_D - 1, box_h + 1.5])
         body = body + (blk - tun)
 
     # Pockets in the backrest for the deck's rubber feet.
