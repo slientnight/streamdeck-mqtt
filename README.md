@@ -91,6 +91,7 @@ The following automations are created in HA to listen for MQTT messages from the
 | Power supply | The official supply for your Pi model |
 | USB OTG adapter | micro-USB (male) to USB-A (female), plugged into the **middle** port labelled `USB`, not the one labelled `PWR` |
 | Powered USB hub | Recommended. The Stream Deck draws more current than the Pi Zero can reliably provide — if the deck resets or is not detected, a powered hub fixes it |
+| 3D-printed stand (optional) | A one-piece PLA stand that holds the Stream Deck Original at 45 degrees with the Pi in an Argon POD case underneath and a cable bay at the back. Prints without supports. See [case/](case/README.md) |
 
 > **Want Docker instead?** If you're running a Pi 3/4/5 or Pi Zero 2 W, the original repo has pre-built Docker images that work out of the box. See [LukasOchmann/streamdeck-mqtt](https://github.com/LukasOchmann/streamdeck-mqtt) for the Docker setup.
 
