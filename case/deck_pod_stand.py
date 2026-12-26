@@ -131,18 +131,9 @@ def build():
     # POD pocket (open rear) and vents.
     px = (width - pocket_w) / 2
     py0 = depth - pocket_d
-    # v3: the pocket runs right through to the front, so there is no flat
-    # ceiling when printing on the rear face. Two 45-degree stops at the front
-    # keep the POD from sliding out.
-    body = body - box(pocket_w, depth + 10, pocket_h).translate([px, -5, FLOOR])
-    for side in (0, 1):
-        x_wall = px if side == 0 else px + pocket_w
-        sgn = 1 if side == 0 else -1
-        tri = CrossSection([[(x_wall, -0.01), (x_wall + sgn * POD_STOP, -0.01), (x_wall, POD_STOP)]])
-        if sgn < 0:
-            tri = CrossSection([[(x_wall, -0.01), (x_wall, POD_STOP), (x_wall - POD_STOP, -0.01)]])
-        stop = tri.extrude(pocket_h + 0.02).translate([0, 0, FLOOR - 0.01])
-        body = body + stop
+    # v4: closed front again. Printed on its rear face, the front end of the
+    # pocket is a short 22 mm bridge, which prints cleanly without support.
+    body = body - box(pocket_w, pocket_d + 5, pocket_h).translate([px, py0, FLOOR])
     # v3: vents are long horizontal slots with pointed (45-degree) ends, so
     # nothing needs bridging when the part stands on its rear face.
     y0v, y1v = 10.0, depth - 10.0
@@ -231,7 +222,12 @@ if __name__ == "__main__":
     for k, val in info.items():
         print(f"{k}: {round(val, 1)}")
     print(f"deck/stand overlap: {(body ^ deck).volume():.3f} mm3 (should be 0)")
-    for name, m in {f"{PREFIX}.stl": body, f"{PREFIX}_fittest.stl": fit}.items():
+    # v4: export the stand already standing on its rear face (print orientation),
+    # so it lands on the bed the right way in the slicer.
+    printed = body.rotate([-90, 0, 0])
+    pb = printed.bounding_box()
+    printed = printed.translate([-pb[0], -pb[1], -pb[2]])
+    for name, m in {f"{PREFIX}.stl": printed, f"{PREFIX}_fittest.stl": fit}.items():
         tm = to_trimesh(m)
         tm.export(name, file_type="stl_ascii")
         lo, hi = tm.bounds

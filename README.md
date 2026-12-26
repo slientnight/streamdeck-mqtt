@@ -14,6 +14,15 @@ A Stream Deck to Home Assistant bridge via MQTT. It is using this [library](http
 | HIDAPI backend | Assumes libusb | Supports hidraw backend (required on Pi Zero W) |
 | Key layout | Empty by default | Pre-configured 12-key office control layout |
 | HA automations | None included | 12 MQTT-triggered automations for office devices |
+| 3D-printed stand | None | One-piece PLA stand for the Stream Deck and the Pi in an Argon POD case. See [3D-printed stand](#3d-printed-stand) |
+
+## 3D-printed stand
+
+The [`case/`](case/README.md) folder has a one-piece PLA stand that holds the Stream Deck Original at a 45 degree face angle, with the Pi in an [Argon POD case](https://argon40.com/products/pod-case-with-hdmi-usb-module) slid into the base underneath. It has a cable bay at the back with strap slots for the extra USB cable, pockets for the deck's rubber feet, recesses for stick-on bumpers, and it prints with no supports.
+
+![Stand side cuts with the deck in place](case/deck_pod_stand_side.png)
+
+Download [`case/deck_pod_stand.stl`](case/deck_pod_stand.stl) and load it as it is, since it is already saved in its print orientation. Print settings, a fit-test part, the parametric generator and the change history are in [case/README.md](case/README.md).
 
 ## My Key Layout (Elgato Stream Deck Original, 15 keys)
 
