@@ -115,7 +115,7 @@ sudo apt update
 sudo apt install -y git python3 python3-venv python3-dev build-essential pkg-config \
   libcairo2-dev libhidapi-hidraw0 libhidapi-libusb0 libhidapi-dev \
   libusb-1.0-0-dev libffi-dev libjpeg-dev zlib1g-dev \
-  libfreetype6-dev liblcms2-dev libopenjp2-7-dev libtiff-dev
+  libfreetype6-dev liblcms2-dev libopenjp2-7-dev libtiff-dev fonts-dejavu-core
 ```
 
 ### 3. Fix HIDAPI backend
@@ -193,23 +193,94 @@ Wants=network-online.target
 After=network-online.target
 
 [Service]
-Type=simple
+Type=notify
+NotifyAccess=main
 User=<your-user>
 WorkingDirectory=/home/<your-user>/streamdeck-mqtt
 ExecStart=/home/<your-user>/streamdeck-mqtt/.venv/bin/python src/main.py
 Environment=PYTHONUNBUFFERED=1
-Restart=on-failure
+Restart=always
 RestartSec=10
+WatchdogSec=60
 
 [Install]
 WantedBy=multi-user.target
 ```
+
+`Restart=always` restarts the bridge if the Stream Deck drops off USB (the bridge exits on purpose), and `WatchdogSec` restarts it if it hangs.
 
 Then enable:
 
 ```sh
 sudo systemctl daemon-reload
 sudo systemctl enable --now streamdeck-mqtt
+```
+
+
+## Pi status folder and reliability
+
+The last key of the main page opens a **Pi** folder when that slot is empty in `data.json` (your saved keys are never changed). Set `STREAMDECK_PI_FOLDER=0` to turn it off, or `STREAMDECK_PI_FOLDER_KEY=<index>` to use another key.
+
+If every key is in use, put the folder on any key instead, either in `data.json` or over MQTT:
+
+```sh
+mosquitto_pub -t streamdeck/config/5 -m '{"type": "folder", "page": "pi", "icon": "mdi:raspberry-pi", "color": "green"}'
+```
+
+| Folder key | Shows |
+| --- | --- |
+| 0 | Back to the main page |
+| 1 | Link: whether the Pi is connected to the MQTT broker, and how many drops since start |
+| 2 | CPU temperature |
+| 3 | Wi-Fi signal (dBm) |
+| 4 | Uptime |
+| 5 | Power: undervoltage or throttling (`vcgencmd get_throttled`) |
+| last | Reboot. Hold for 2 seconds, then release |
+
+Values are read on the Pi itself, so the folder works without extra software. Navigation presses are not published, so existing automations are unaffected.
+
+### Reboot key
+
+The reboot key reboots the Pi directly with `sudo -n /usr/bin/systemctl reboot`. No other software is needed, but the service user needs permission for that one command. Create the rule with `visudo` so a typo cannot lock you out of `sudo`:
+
+```sh
+sudo visudo -f /etc/sudoers.d/streamdeck-reboot
+```
+
+Add this single line, replacing `slientnight` with the user in your systemd unit:
+
+```
+slientnight ALL=(root) NOPASSWD: /usr/bin/systemctl reboot
+```
+
+The rule allows only that exact command. Without it the key shows **NO SUDO** and nothing happens.
+
+### Home Assistant sensors
+
+The bridge publishes these by MQTT discovery under a **Stream Deck (hostname)** device. They are marked unavailable when the Pi goes offline.
+
+| Entity | Source |
+| --- | --- |
+| Stream Deck Pi (connectivity) | `streamdeck/status`, `online` or `offline`, with a last will |
+| Wi-Fi signal (dBm) | `/proc/net/wireless` |
+| CPU temperature | `/sys/class/thermal` |
+| Uptime | `/proc/uptime` |
+| Load (1 min) | `/proc/loadavg` |
+| Power | `vcgencmd get_throttled` (OK, UNDERVOLT, THROTTLED, ...) |
+
+Values go to `streamdeck/<hostname>/telemetry` as JSON every 60 seconds. `PI_MONITOR_HOST` in `.env` overrides the hostname used in topics and entity IDs.
+
+### What changed for reliability
+
+- Subscriptions are redone on every reconnect (they used to be lost after a dropped connection).
+- The bridge connects in the background with retry back-off, so a broker that is down at boot no longer stops the service.
+- The service exits when the Stream Deck disappears from USB so systemd restarts it, and a systemd watchdog restarts a hung process.
+- If the Pi drops off Wi-Fi often, turn off Wi-Fi power saving with `sudo iw dev wlan0 set power_save off`. To keep it after a reboot, use a systemd unit or a NetworkManager setting. Check the current state with `iw dev wlan0 get power_save`.
+
+### Tests
+
+```sh
+python3 -m unittest discover -s tests
 ```
 
 
