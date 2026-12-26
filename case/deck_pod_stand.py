@@ -51,7 +51,9 @@ FOOT_POCKETS = [(16.2, 19.5), (101.8, 19.5), (16.2, 65.5), (101.8, 65.5)]
                      # deck's rubber feet, (x across the face, s up the face)
 FOOT_POCKET_D = 12.0 # pocket diameter (feet are ~8 mm, leaves +-2 mm slop)
 FEET_SINK = 1.2      # how deep the deck's feet sink into the pockets
-STRAP_W, STRAP_T = 14.0, 3.5   # slot for a Velcro strap / zip tie, each side
+STRAP_W, STRAP_T = 14.0, 3.5   # (v4 side-wall strap slots, removed in v5)
+TIE_W, TIE_D, TIE_H = 12.0, 10.0, 7.0   # v5: zip-tie anchor blocks on the bay floor
+TIE_SLOT_Y, TIE_SLOT_Z = 6.0, 2.8       # tunnel for a zip tie / Velcro strap (up to ~5 mm wide)
 DESK_FOOT_D = 13.0   # recesses for stick-on bumpers under the stand
 DESK_FOOT_DEPTH = 1.2
 
@@ -121,9 +123,9 @@ def build():
     # Lip gap allows for the feet missing their pockets (deck sits FEET_SINK higher).
     lip_gap = CLEAR + FEET_SINK
     lip = dbox(-STOP_T - CLEAR, DECK_W + CLEAR + STOP_T, s_foot, LIP_H, lip_gap, lip_gap + LIP_T)
-    stops = (dbox(-STOP_T - CLEAR, -CLEAR, s_foot, STOP_L, back_w(STOP_L) - 1, 0) +
-             dbox(DECK_W + CLEAR, DECK_W + CLEAR + STOP_T, s_foot, STOP_L, back_w(STOP_L) - 1, 0))
-    front = deck_frame(ledge + lip + stops, oy, oz)
+    # v5: no side stops. The deck's feet sit in their pockets, which already
+    # keep it from sliding sideways, and the stops only made a notch at the top.
+    front = deck_frame(ledge + lip, oy, oz)
     v = np.asarray(deck_frame(ledge, oy, oz).to_mesh().vert_properties)[:, :3]
     under = Manifold.hull_points([tuple(p) for p in v] + [(p[0], p[1], 0.0) for p in v])
     body = body + front + under
@@ -167,15 +169,16 @@ def build():
                               (depth + 1, box_h + RIB_HOLE_H), (hy0 + RIB_HOLE_H, box_h + RIB_HOLE_H)]])
         hole = hole.extrude(RIB_T + 2).rotate([90, 0, 90]).translate([xc - RIB_T / 2 - 1, 0, 0])
         body = body + (rib - hole)
-    # Strap / zip-tie slots through both side walls, across the bay.
-    sy = y_floor + (depth - y_floor) * 0.6 - STRAP_W / 2
-    sz = box_h + 0.35 * (off_z(sy) - box_h)
-    for x in (-1, width - SHELL - 1):
-        # Pointed (45-degree) ends so the slot needs no bridge on the rear-face print.
-        h = STRAP_T / 2
-        slot = CrossSection([[(sy, sz + h), (sy + h, sz), (sy + STRAP_W - h, sz),
-                              (sy + STRAP_W, sz + h), (sy + STRAP_W - h, sz + STRAP_T), (sy + h, sz + STRAP_T)]])
-        body = body - slot.extrude(SHELL + 2).rotate([90, 0, 90]).translate([x, 0, 0])
+    # v5: zip-tie anchors on the cable-bay floor at the rear opening, one between
+    # each pair of ribs (replaces the side-wall strap slots, which a strap could
+    # not really use). Thread a zip tie or Velcro strap through the tunnel and
+    # around the coiled cable.
+    rib_xs = sorted([(x0 + c) if c is not None else width / 2 for c in RIB_X])
+    for xa in [(a + b) / 2 for a, b in zip(rib_xs, rib_xs[1:])]:
+        blk = box(TIE_W, TIE_D, TIE_H).translate([xa - TIE_W / 2, depth - TIE_D, box_h - 0.01])
+        tun = box(TIE_W + 2, TIE_SLOT_Y, TIE_SLOT_Z).translate(
+            [xa - TIE_W / 2 - 1, depth - TIE_D + (TIE_D - TIE_SLOT_Y) / 2, box_h + 1.5])
+        body = body + (blk - tun)
 
     # Pockets in the backrest for the deck's rubber feet.
     for (fx, fs) in FOOT_POCKETS:
