@@ -7,6 +7,10 @@ slid into the base underneath.
 
 Current version: **v6**.
 
+| Printed v6, front | Printed v6, back |
+|---|---|
+| ![Printed v6 stand in yellow PLA holding the Stream Deck, front view](stand_photo_front.jpg) | ![Printed v6 stand from behind, with the coiled USB cable in the bay and the Argon POD ports below](stand_photo_back.jpg) |
+
 ![Side cuts with the deck in place](deck_pod_stand_side.png)
 
 ## Features

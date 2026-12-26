@@ -20,6 +20,10 @@ A Stream Deck to Home Assistant bridge via MQTT. It is using this [library](http
 
 The [`case/`](case/README.md) folder has a one-piece PLA stand that holds the Stream Deck Original at a 45 degree face angle, with the Pi in an [Argon POD case](https://argon40.com/products/pod-case-with-hdmi-usb-module) slid into the base underneath. It has a cable bay at the back with zip-tie anchors for the extra USB cable, pockets for the deck's rubber feet, recesses for stick-on bumpers, and it prints with no supports.
 
+| Front | Back: cable bay and POD |
+|---|---|
+| ![Printed v6 stand in yellow PLA holding the Stream Deck, front view](case/stand_photo_front.jpg) | ![Printed v6 stand from behind, with the coiled USB cable in the bay and the Argon POD ports below](case/stand_photo_back.jpg) |
+
 ![Stand side cuts with the deck in place](case/deck_pod_stand_side.png)
 
 Download [`case/deck_pod_stand.stl`](case/deck_pod_stand.stl) and load it as it is, since it is already saved in its print orientation. Print settings, a fit-test part, the parametric generator and the change history are in [case/README.md](case/README.md).
